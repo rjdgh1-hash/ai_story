@@ -1,603 +1,322 @@
 <!DOCTYPE html>
-<html lang="ko">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI 자동매매 대시보드</title>
-  <style>
-    :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --border: #21262d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --green: #3fb950;
-      --red: #f85149;
-      --yellow: #d29922;
-      --blue: #58a6ff;
-      --purple: #bc8cff;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Segoe UI', -apple-system, sans-serif;
-      font-size: 14px;
-      min-height: 100vh;
-    }
 
-    /* ── 헤더 ── */
-    header {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-    header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.3px; }
-    header h1 span { color: var(--blue); }
-    .header-right { display: flex; align-items: center; gap: 16px; }
-    #status-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: var(--muted);
-      box-shadow: 0 0 0 0 var(--muted);
-      transition: background 0.3s;
-    }
-    #status-dot.live {
-      background: var(--green);
-      animation: pulse 2s infinite;
-    }
-    @keyframes pulse {
-      0%   { box-shadow: 0 0 0 0 rgba(63,185,80,0.6); }
-      70%  { box-shadow: 0 0 0 8px rgba(63,185,80,0); }
-      100% { box-shadow: 0 0 0 0 rgba(63,185,80,0); }
-    }
-    #updated-at { color: var(--muted); font-size: 12px; }
-
-    /* ── 레이아웃 ── */
-    main { padding: 20px 24px; display: grid; gap: 16px; }
-
-    /* ── KPI 카드 행 ── */
-    .kpi-row {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 12px;
-    }
-    .kpi {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 16px;
-    }
-    .kpi-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
-    .kpi-value { font-size: 22px; font-weight: 700; }
-    .kpi-value.up   { color: var(--green); }
-    .kpi-value.down { color: var(--red); }
-    .kpi-value.neutral { color: var(--text); }
-    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
-
-    /* ── 2열 그리드 ── */
-    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
-
-    /* ── 패널 ── */
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .panel-header {
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .panel-title { font-weight: 600; font-size: 13px; }
-    .badge {
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-weight: 600;
-    }
-    .badge-green  { background: rgba(63,185,80,0.15);  color: var(--green); }
-    .badge-red    { background: rgba(248,81,73,0.15);  color: var(--red); }
-    .badge-yellow { background: rgba(210,153,34,0.15); color: var(--yellow); }
-    .badge-blue   { background: rgba(88,166,255,0.15); color: var(--blue); }
-
-    /* ── AI 분석 테이블 ── */
-    .analysis-table { width: 100%; border-collapse: collapse; }
-    .analysis-table th, .analysis-table td {
-      padding: 10px 16px;
-      text-align: left;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .analysis-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 500; }
-    .analysis-table tr:last-child td { border-bottom: none; }
-    .analysis-table tr:hover td { background: rgba(255,255,255,0.03); }
-    .signal-buy  { color: var(--green); font-weight: 700; }
-    .signal-sell { color: var(--red);   font-weight: 700; }
-    .signal-hold { color: var(--muted); font-weight: 600; }
-
-    /* 신뢰도 바 */
-    .conf-bar {
-      display: flex; align-items: center; gap: 8px;
-    }
-    .conf-track {
-      flex: 1; height: 4px; background: var(--border); border-radius: 2px; min-width: 60px;
-    }
-    .conf-fill { height: 100%; border-radius: 2px; }
-
-    /* ── 포지션 테이블 ── */
-    .pos-table { width: 100%; border-collapse: collapse; }
-    .pos-table th, .pos-table td {
-      padding: 10px 16px;
-      text-align: right;
-      border-bottom: 1px solid var(--border);
-    }
-    .pos-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 500; text-align: left; }
-    .pos-table td:first-child { text-align: left; }
-    .pos-table tr:last-child td { border-bottom: none; }
-    .pos-table tr:hover td { background: rgba(255,255,255,0.03); }
-
-    /* ── 리스크 게이지 ── */
-    .risk-gauge-wrap { padding: 20px; }
-    .gauge-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
-    .gauge-track { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; margin-bottom: 16px; }
-    .gauge-fill {
-      height: 100%;
-      border-radius: 5px;
-      transition: width 0.6s ease;
-      background: linear-gradient(90deg, var(--green), var(--yellow), var(--red));
-    }
-    .gauge-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .gauge-stat { background: var(--bg); border-radius: 6px; padding: 10px 14px; }
-    .gauge-stat-label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
-    .gauge-stat-value { font-weight: 600; font-size: 15px; }
-
-    /* ── 시장 심리 ── */
-    .sentiment-wrap { padding: 16px; }
-    .sentiment-meter {
-      display: flex; height: 24px; border-radius: 4px; overflow: hidden; margin-bottom: 12px;
-    }
-    .seg-buy  { background: var(--green); transition: flex 0.5s; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #0d1117; }
-    .seg-hold { background: var(--muted); transition: flex 0.5s; display: flex; align-items: center; justify-content: center; font-size: 11px; }
-    .seg-sell { background: var(--red);   transition: flex 0.5s; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #0d1117; }
-    .sentiment-legend { display: flex; gap: 16px; font-size: 12px; }
-    .leg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
-
-    /* ── 로그 패널 ── */
-    .log-panel { grid-column: 1 / -1; }
-    #log-list { max-height: 220px; overflow-y: auto; padding: 4px 0; }
-    .log-item {
-      padding: 6px 16px;
-      font-size: 12px;
-      font-family: 'Consolas', monospace;
-      border-bottom: 1px solid rgba(33,38,45,0.6);
-      display: flex; gap: 12px;
-    }
-    .log-item:last-child { border-bottom: none; }
-    .log-time { color: var(--muted); min-width: 60px; }
-    .log-tag { min-width: 48px; font-weight: 700; }
-    .log-tag.BUY  { color: var(--green); }
-    .log-tag.SELL { color: var(--red); }
-    .log-tag.HOLD { color: var(--muted); }
-    .log-tag.INFO { color: var(--blue); }
-    .log-tag.WARN { color: var(--yellow); }
-    .log-tag.ERR  { color: var(--red); }
-    .log-msg { flex: 1; color: var(--text); }
-
-    /* ── 비어있음 플레이스홀더 ── */
-    .empty { padding: 32px; text-align: center; color: var(--muted); font-size: 13px; }
-
-    /* ── 할트 배너 ── */
-    #halt-banner {
-      display: none;
-      background: rgba(248,81,73,0.15);
-      border: 1px solid var(--red);
-      color: var(--red);
-      padding: 10px 24px;
-      text-align: center;
-      font-weight: 600;
-      font-size: 13px;
-    }
-  </style>
+<html class="light" lang="ko"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Storybook AI - AI동화책 공작소</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;family=Be+Vietnam+Pro:ital,wght@0,400;0,600;1,400&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "tertiary-dim": "#724f52",
+                    "background": "#fefcf4",
+                    "secondary-fixed-dim": "#c0bdff",
+                    "primary": "#00716c",
+                    "primary-dim": "#00635f",
+                    "surface-container-lowest": "#ffffff",
+                    "on-secondary-fixed": "#2d2a72",
+                    "on-error-container": "#570008",
+                    "outline-variant": "#bab9b2",
+                    "on-secondary": "#ffffff",
+                    "error-dim": "#9f0519",
+                    "on-tertiary": "#ffffff",
+                    "on-surface": "#383833",
+                    "inverse-surface": "#0e0f0a",
+                    "primary-container": "#87eee7",
+                    "secondary-container": "#cfcdff",
+                    "tertiary-fixed-dim": "#efc1c4",
+                    "secondary": "#5e5ca6",
+                    "tertiary": "#805b5e",
+                    "on-tertiary-container": "#654446",
+                    "on-surface-variant": "#65655f",
+                    "primary-fixed-dim": "#79e0d8",
+                    "surface-tint": "#00716c",
+                    "surface-container": "#f5f4eb",
+                    "inverse-on-surface": "#9e9d96",
+                    "surface": "#fefcf4",
+                    "error": "#c0262d",
+                    "inverse-primary": "#96fdf5",
+                    "surface-variant": "#e9e9de",
+                    "on-primary-container": "#005854",
+                    "primary-fixed": "#87eee7",
+                    "surface-dim": "#e4e3d8",
+                    "secondary-fixed": "#cfcdff",
+                    "surface-container-low": "#fbf9f1",
+                    "on-background": "#383833",
+                    "on-error": "#ffffff",
+                    "on-primary-fixed-variant": "#00635e",
+                    "on-primary": "#ffffff",
+                    "surface-bright": "#fefcf4",
+                    "on-secondary-fixed-variant": "#4a4890",
+                    "tertiary-fixed": "#feced1",
+                    "outline": "#81817a",
+                    "on-tertiary-fixed-variant": "#704d50",
+                    "surface-container-highest": "#e9e9de",
+                    "on-primary-fixed": "#004440",
+                    "error-container": "#fb5151",
+                    "secondary-dim": "#525098",
+                    "surface-container-high": "#efeee5",
+                    "tertiary-container": "#feced1",
+                    "on-secondary-container": "#403f86",
+                    "on-tertiary-fixed": "#513134"
+            },
+            "borderRadius": {
+                    "DEFAULT": "1rem",
+                    "lg": "2rem",
+                    "xl": "3rem",
+                    "full": "9999px"
+            },
+            "fontFamily": {
+                    "headline": ["Plus Jakarta Sans"],
+                    "body": ["Be Vietnam Pro"],
+                    "label": ["Plus Jakarta Sans"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(186, 185, 178, 0.15);
+        }
+        .organic-shape {
+            border-radius: 63% 37% 54% 46% / 45% 48% 52% 55%;
+        }
+        .text-shadow-soft {
+            text-shadow: 0 2px 10px rgba(128, 91, 94, 0.1);
+        }
+    </style>
 </head>
-<body>
-
-<div id="halt-banner">🛑 일일 손실 한도 초과 — 매매 자동 중단됨</div>
-
-<header>
-  <h1>🤖 <span>AI</span> 자동매매 대시보드</h1>
-  <div class="header-right">
-    <span id="updated-at">데이터 없음</span>
-    <div id="status-dot" title="실시간 연결 상태"></div>
-  </div>
+<body class="bg-background font-body text-on-surface antialiased overflow-x-hidden">
+<!-- TopNavBar -->
+<header class="fixed top-0 w-full z-50 bg-[#fefcf4] dark:bg-stone-950 shadow-[0_8px_24px_-4px_rgba(128,91,94,0.06)] h-20">
+<nav class="flex justify-between items-center px-8 h-full max-w-screen-2xl mx-auto">
+<div class="flex items-center gap-8">
+<a class="text-2xl font-bold text-[#00716c] dark:text-emerald-400 tracking-tighter font-headline" href="#">Storybook AI</a>
+<div class="hidden md:flex gap-6">
+<a class="font-headline font-semibold tracking-tight text-[#805b5e] dark:text-stone-400 hover:text-[#5e5ca6] transition-colors duration-300" href="#">My Library</a>
+<a class="font-headline font-semibold tracking-tight text-[#805b5e] dark:text-stone-400 hover:text-[#5e5ca6] transition-colors duration-300" href="#">Workshop</a>
+<a class="font-headline font-semibold tracking-tight text-[#805b5e] dark:text-stone-400 hover:text-[#5e5ca6] transition-colors duration-300" href="#">Settings</a>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<button class="bg-primary text-on-primary px-6 py-2.5 rounded-full font-headline font-semibold active:scale-95 transition-transform shadow-lg shadow-primary/20">
+                    Create Story
+                </button>
+<div class="p-2 cursor-pointer hover:bg-surface-container-high rounded-full transition-colors text-on-surface-variant">
+<span class="material-symbols-outlined">account_circle</span>
+</div>
+</div>
+</nav>
 </header>
-
-<!-- KPI 행 -->
-<main>
-  <div class="kpi-row">
-    <div class="kpi">
-      <div class="kpi-label">예수금 (주문가능)</div>
-      <div class="kpi-value neutral" id="cash">—</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label">총 평가금</div>
-      <div class="kpi-value neutral" id="total-eval">—</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label">당일 손익</div>
-      <div class="kpi-value neutral" id="daily-pnl">—</div>
-      <div class="kpi-sub" id="trade-count">매매 0회</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label">보유 종목</div>
-      <div class="kpi-value neutral" id="positions-count">—</div>
-      <div class="kpi-sub">최대 <span id="max-pos">5</span>개</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label">시장 심리</div>
-      <div class="kpi-value neutral" id="market-sentiment">—</div>
-    </div>
-  </div>
-
-  <!-- AI 분석 결과 + 포지션 -->
-  <div class="two-col">
-
-    <!-- AI 분석 테이블 -->
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">AI 분석 결과</span>
-        <span id="analysis-count" class="badge badge-blue">0종목</span>
-      </div>
-      <div style="overflow-x:auto;">
-        <table class="analysis-table">
-          <thead>
-            <tr>
-              <th>종목</th>
-              <th>현재가</th>
-              <th>신호</th>
-              <th>신뢰도</th>
-              <th>목표가</th>
-              <th>리스크</th>
-            </tr>
-          </thead>
-          <tbody id="analysis-body">
-            <tr><td colspan="6" class="empty">데이터 로딩 중...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- 보유 포지션 -->
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">보유 포지션</span>
-        <span id="pos-badge" class="badge badge-blue">0종목</span>
-      </div>
-      <div style="overflow-x:auto;">
-        <table class="pos-table">
-          <thead>
-            <tr>
-              <th>종목</th>
-              <th>수량</th>
-              <th>평균가</th>
-              <th>현재가</th>
-              <th>손익</th>
-              <th>수익률</th>
-            </tr>
-          </thead>
-          <tbody id="positions-body">
-            <tr><td colspan="6" class="empty">보유 종목 없음</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- 리스크 게이지 + 시장 심리 -->
-  <div class="two-col">
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">리스크 게이지</span>
-        <span id="halt-badge" class="badge badge-green">정상</span>
-      </div>
-      <div class="risk-gauge-wrap">
-        <div class="gauge-label">
-          <span>손실 0%</span>
-          <span id="loss-pct-label">—</span>
-          <span>한도 100%</span>
-        </div>
-        <div class="gauge-track">
-          <div class="gauge-fill" id="loss-gauge" style="width:0%"></div>
-        </div>
-        <div class="gauge-stats">
-          <div class="gauge-stat">
-            <div class="gauge-stat-label">당일 누적 손익</div>
-            <div class="gauge-stat-value" id="g-daily-pnl">—</div>
-          </div>
-          <div class="gauge-stat">
-            <div class="gauge-stat-label">남은 손실 여유</div>
-            <div class="gauge-stat-value" id="g-remaining">—</div>
-          </div>
-          <div class="gauge-stat">
-            <div class="gauge-stat-label">일일 손실 한도</div>
-            <div class="gauge-stat-value" id="g-limit">—</div>
-          </div>
-          <div class="gauge-stat">
-            <div class="gauge-stat-label">오늘 매매 횟수</div>
-            <div class="gauge-stat-value" id="g-trades">—</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">시장 심리 분석</span>
-      </div>
-      <div class="sentiment-wrap">
-        <div class="sentiment-meter">
-          <div class="seg-buy"  id="seg-buy"  style="flex:0">—</div>
-          <div class="seg-hold" id="seg-hold" style="flex:1">HOLD</div>
-          <div class="seg-sell" id="seg-sell" style="flex:0">—</div>
-        </div>
-        <div class="sentiment-legend">
-          <span><span class="leg-dot" style="background:var(--green)"></span>매수 <b id="cnt-buy">0</b></span>
-          <span><span class="leg-dot" style="background:var(--muted)"></span>홀드 <b id="cnt-hold">0</b></span>
-          <span><span class="leg-dot" style="background:var(--red)"></span>매도 <b id="cnt-sell">0</b></span>
-        </div>
-        <div style="margin-top:20px; padding: 12px 16px; background: var(--bg); border-radius:6px;">
-          <div style="color:var(--muted); font-size:11px; margin-bottom:6px;">종합 판단</div>
-          <div style="font-size:18px; font-weight:700;" id="sentiment-label">대기중</div>
-          <div style="color:var(--muted); font-size:12px; margin-top:4px;" id="sentiment-desc">데이터 수집 중</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 시스템 로그 -->
-  <div class="panel log-panel">
-    <div class="panel-header">
-      <span class="panel-title">시스템 로그</span>
-      <button onclick="clearLogs()" style="background:none;border:1px solid var(--border);color:var(--muted);padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;">초기화</button>
-    </div>
-    <div id="log-list">
-      <div class="empty">매매 시스템 연결 대기중...</div>
-    </div>
-  </div>
-
+<main class="pt-20">
+<!-- Hero Section -->
+<section class="relative min-h-[921px] flex items-center overflow-hidden px-8">
+<!-- Decorative Ornaments -->
+<div class="absolute top-20 left-10 text-primary-container/40 select-none">
+<span class="material-symbols-outlined text-8xl" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+</div>
+<div class="absolute bottom-40 right-10 text-secondary-container/40 select-none">
+<span class="material-symbols-outlined text-9xl" style="font-variation-settings: 'FILL' 1;">cloud</span>
+</div>
+<div class="max-w-screen-2xl mx-auto w-full grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+<!-- Text Content -->
+<div class="relative z-10 space-y-8">
+<div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-secondary-container text-on-secondary-container font-headline font-semibold text-sm">
+<span class="material-symbols-outlined text-lg" style="font-variation-settings: 'FILL' 1;">auto_stories</span>
+<span>AI동화책 공작소</span>
+</div>
+<div class="space-y-4">
+<h1 class="font-headline text-5xl lg:text-7xl font-extrabold text-on-surface tracking-tight leading-[1.1]">
+                            AI로 만드는 <br/>
+<span class="text-primary italic">나만의</span> 동화책
+                        </h1>
+<p class="text-xl text-on-surface-variant font-body leading-relaxed max-w-lg">
+                            상상 속 이야기를 동화책으로 만드는 시간.<br/>
+                            AI와 함께 스토리부터 그림까지 마법처럼 완성하세요.
+                        </p>
+</div>
+<div class="flex flex-wrap gap-4">
+<button class="px-8 py-4 bg-primary text-on-primary rounded-full font-headline font-bold text-lg shadow-xl shadow-primary/20 hover:scale-105 active:scale-95 transition-all flex items-center gap-2">
+<span>무료 체험하기</span>
+<span class="material-symbols-outlined">magic_button</span>
+</button>
+<button class="px-8 py-4 bg-surface-container-high text-on-surface rounded-full font-headline font-bold text-lg hover:bg-surface-container-highest transition-all">
+                            과정 살펴보기
+                        </button>
+</div>
+<div class="flex items-center gap-6 pt-4">
+<div class="flex -space-x-3">
+<div class="w-12 h-12 rounded-full border-4 border-background bg-surface-container-highest"></div>
+<div class="w-12 h-12 rounded-full border-4 border-background bg-secondary-container"></div>
+<div class="w-12 h-12 rounded-full border-4 border-background bg-primary-container"></div>
+</div>
+<p class="text-sm font-label text-tertiary italic">이미 12,000명의 아이들이 자신의 이야기를 그렸어요!</p>
+</div>
+</div>
+<!-- Open Storybook Illustration -->
+<div class="relative flex justify-center items-center">
+<!-- The Book Canvas -->
+<div class="relative w-full aspect-[4/3] bg-surface-container-low rounded-xl shadow-2xl p-4 rotate-2 transform hover:rotate-0 transition-transform duration-700">
+<div class="absolute inset-2 border-2 border-dashed border-outline-variant/30 rounded-lg"></div>
+<!-- Illustration Elements -->
+<div class="relative w-full h-full bg-surface rounded-lg overflow-hidden flex items-center justify-center">
+<img class="w-full h-full object-cover opacity-90 mix-blend-multiply" data-alt="whimsical 2D illustration of an open storybook with papercraft characters like a child, rabbit, and cat popping out among clouds and stars in soft pastels" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBFpXvxKB2WziNVKrKBI6i2sJPGq-MnsdyoUiu0_hWi4kCpg0OtWjP2_JWxmUw4LqQwjB_Bd9JVF1IMCJwys0TepYN5616WOkjZmjE4PJaAinerk2fDHZXY9DYwcJOT0CxpV-2EZo-A2cuKem8lyEgPHsB7t9Btq_KHDRUPb7Z8fAOdnPUxcs_9WkDEPCqxu513NNIYV-9u5cgCfrQg9A9f3q9gTu5rKxI1ZB1WaqZqI8Kf5v9XbVhQyTOMbXUaDRZvp-56iP6DLAgv"/>
+<!-- Floating Elements (Material Icons as symbols) -->
+<div class="absolute top-10 right-10 animate-bounce text-secondary">
+<span class="material-symbols-outlined text-6xl" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<div class="absolute bottom-20 left-10 animate-pulse text-primary-container">
+<span class="material-symbols-outlined text-7xl" style="font-variation-settings: 'FILL' 1;">flutter_dash</span>
+</div>
+<div class="absolute top-20 left-1/4 glass-panel px-6 py-4 rounded-xl shadow-lg transform -rotate-6">
+<p class="font-headline font-bold text-primary">"옛날 옛적에..."</p>
+</div>
+</div>
+</div>
+<!-- Decorative Floating Shapes -->
+<div class="absolute -top-10 -right-10 w-32 h-32 bg-secondary-container/30 organic-shape blur-xl"></div>
+<div class="absolute -bottom-10 -left-10 w-40 h-40 bg-primary-container/30 organic-shape blur-xl"></div>
+</div>
+</div>
+</section>
+<!-- Preview Section -->
+<section class="py-24 px-8 bg-surface-container-low">
+<div class="max-w-screen-2xl mx-auto">
+<div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
+<div class="space-y-4">
+<h2 class="font-headline text-3xl font-bold text-on-surface">인기 있는 이야기들</h2>
+<p class="text-on-surface-variant font-body">지금 아이들이 가장 많이 만들고 있는 테마예요.</p>
+</div>
+<button class="text-primary font-headline font-bold flex items-center gap-2 hover:underline underline-offset-4">
+                        전체 보기 <span class="material-symbols-outlined">arrow_forward</span>
+</button>
+</div>
+<!-- Story Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+<!-- Card 1 -->
+<div class="group bg-surface rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
+<div class="h-64 overflow-hidden relative">
+<img class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" data-alt="soft watercolor illustration of a sunny magical forest with tall trees and glowing butterflies" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAvkXDQqJkCPgYYL7J0lZ728fxn9SObql8IyJIUE6V4ag7AB_AEQ5fdRUjgNAL7-zEGobUStr46_5iC6SSnbW_d86lkqMIEOCEJA9T3n1A7woyFZCtPhboGeeLBeNVuz6kuli133Hc499OUrlXHMzHXaU5O5a7yCZuDbl_chRwjbzI9kFY4p_fMnHtTw_4T865-1c33ZPbeSoZbT7XXem4lbO5V6d6VCNJoge5pyX9mkY0GJ85Mua-gfNohGLFSgjW1seT03FgGIH4r"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+<span class="absolute top-4 left-4 glass-panel px-3 py-1 rounded-full text-xs font-bold text-on-surface">어드벤처</span>
+</div>
+<div class="p-6">
+<h3 class="font-headline font-bold text-xl mb-2">숲 속 모험</h3>
+<p class="text-on-surface-variant text-sm italic mb-4">비밀을 간직한 숲에서의 특별한 하루</p>
+<div class="flex justify-between items-center">
+<div class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">favorite</span>
+<span class="text-xs font-bold">1.2k</span>
+</div>
+<span class="material-symbols-outlined text-primary group-hover:translate-x-2 transition-transform">menu_book</span>
+</div>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="group bg-surface rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
+<div class="h-64 overflow-hidden relative">
+<img class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" data-alt="dreamy illustration of a massive blue whale floating among fluffy pink clouds in a lavender sky" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCw9Smy4xRUESYegeKtDRNUkw1NIXxUfwK1bCAAtwHSm7H6HOVS4Pn2ZAVaN7BVZTyhYK2pcwuVKkZOuYgVuoPDc7Et24ctoczxcpOHEGnMaLrmdS70cu3s3bZr7GC2hUtGg-aQZdeP533abb3EaUuBapLDMj1tc8jUYxHiVpUBBfAQdeSBLvsDvM4vZPnR1mAaBjBnV5z_GDlJmUtLvCjeDwZaHPIyeNDv29Qf8z3A2EaAfsPiry8wy3rYyjinP-ykiRK6Z_0mvrVd"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+<span class="absolute top-4 left-4 glass-panel px-3 py-1 rounded-full text-xs font-bold text-on-surface">판타지</span>
+</div>
+<div class="p-6">
+<h3 class="font-headline font-bold text-xl mb-2">하늘을 나는 고래</h3>
+<p class="text-on-surface-variant text-sm italic mb-4">구름 위에서 만나는 거대한 친구</p>
+<div class="flex justify-between items-center">
+<div class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">favorite</span>
+<span class="text-xs font-bold">3.4k</span>
+</div>
+<span class="material-symbols-outlined text-primary group-hover:translate-x-2 transition-transform">menu_book</span>
+</div>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="group bg-surface rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
+<div class="h-64 overflow-hidden relative">
+<img class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" data-alt="illustration of a cozy village under a starry night sky with glowing yellow windows and a crescent moon" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAfzNP8vETjFAVoqjwEtaf3mDFFxg0ykxHnrx-O1zuhIkQWcW_BYuUGzPd5_q0fUSGZ5SAbROFm-cNIFsUTr0lS9W2HEU_8pt0wXQnZH-TZvNLJZ8wVAeQ9VdYYakRjrbAO1TYgTtnKp97RWFOrUETE2iy9iWv_ur4iyOXIpI7f50kPEGGFvprfytn38_LGm7hMneZeybhxiBV0s6ieWS1t1V3IPIx-WbTmLdcV0Ook22fCASmuEb52VhheOjdgwKG8jtor_nBkgCyU"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+<span class="absolute top-4 left-4 glass-panel px-3 py-1 rounded-full text-xs font-bold text-on-surface">힐링</span>
+</div>
+<div class="p-6">
+<h3 class="font-headline font-bold text-xl mb-2">마법의 밤</h3>
+<p class="text-on-surface-variant text-sm italic mb-4">모두가 잠든 사이 일어나는 신비한 일</p>
+<div class="flex justify-between items-center">
+<div class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">favorite</span>
+<span class="text-xs font-bold">2.1k</span>
+</div>
+<span class="material-symbols-outlined text-primary group-hover:translate-x-2 transition-transform">menu_book</span>
+</div>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="group bg-surface rounded-xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
+<div class="h-64 overflow-hidden relative">
+<img class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" data-alt="cute illustration of a group of animal friends including a dog, cat and rabbit playing in a meadow" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDYQHBP6ixdeO0tiJy7cVXW-TlizFu2A2TsTS6nwiJLEihjgj1QyD9V_Y0Nbpjq6KUXj4i2kRlRjlOLguGboDsb-IN-44HUEHNcDfA6wtqzCyxMNpOnPNA8U5dbK-fYFWh_VUVVQcCtyBbuRl052GRuwuwg7DcJwr6f3Ermtlcwdn9-1-GTwY8mBNSRqv48poq_BrpkgU0_zos84g11zdF_K6sP5rAzzKNS9mDK72f3ztqobBCqT0lULykKXJr4NAYC3oNEyr07rsk0"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
+<span class="absolute top-4 left-4 glass-panel px-3 py-1 rounded-full text-xs font-bold text-on-surface">우정</span>
+</div>
+<div class="p-6">
+<h3 class="font-headline font-bold text-xl mb-2">친구를 만난 하루</h3>
+<p class="text-on-surface-variant text-sm italic mb-4">새로운 만남이 주는 설렘과 따뜻함</p>
+<div class="flex justify-between items-center">
+<div class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-sm" style="font-variation-settings: 'FILL' 1;">favorite</span>
+<span class="text-xs font-bold">850</span>
+</div>
+<span class="material-symbols-outlined text-primary group-hover:translate-x-2 transition-transform">menu_book</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Workshop Intro (Bento-style) -->
+<section class="py-24 px-8">
+<div class="max-w-screen-2xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
+<div class="lg:col-span-8 bg-primary-container/20 rounded-xl p-12 flex flex-col justify-center relative overflow-hidden">
+<div class="relative z-10 space-y-6">
+<h2 class="font-headline text-4xl font-extrabold text-on-primary-container">상상하는 모든 것을 <br/>책으로 엮어보세요</h2>
+<p class="text-on-primary-container/80 text-lg max-w-md">
+                            아이의 목소리를 듣고 AI가 이야기를 초안하고, 어울리는 화풍의 그림을 실시간으로 생성합니다. 세상에 단 하나뿐인 동화책이 탄생하는 과정을 경험하세요.
+                        </p>
+<button class="bg-primary text-on-primary px-8 py-3 rounded-full font-bold shadow-lg shadow-primary/30 w-fit">
+                            공작소 입장하기
+                        </button>
+</div>
+<!-- Decorative Sparkle -->
+<span class="absolute -bottom-10 -right-10 material-symbols-outlined text-[15rem] text-primary/10" style="font-variation-settings: 'FILL' 1;">colors_spark</span>
+</div>
+<div class="lg:col-span-4 bg-secondary-container/20 rounded-xl p-12 flex flex-col items-center justify-center text-center">
+<span class="material-symbols-outlined text-7xl text-secondary mb-6" style="font-variation-settings: 'FILL' 1;">auto_fix_high</span>
+<h3 class="font-headline text-2xl font-bold text-on-secondary-container mb-4">똑똑한 AI 작가</h3>
+<p class="text-on-secondary-container/80 italic">"주인공의 성격과 배경을 입력하면 AI가 흥미진진한 갈등과 결말을 제안해드려요."</p>
+</div>
+</div>
+</section>
 </main>
-
-<script>
-const DATA_URL = '../data/state.json';
-const REFRESH_MS = 5000;
-let logs = [];
-let prevUpdatedAt = null;
-
-// ─── 숫자 포맷 헬퍼 ───
-const fmt = (n) => Number(n).toLocaleString('ko-KR') + '원';
-const fmtPnl = (n) => (n >= 0 ? '+' : '') + Number(n).toLocaleString('ko-KR') + '원';
-const pct = (n) => (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%';
-
-// ─── 메인 렌더링 ───
-async function fetchAndRender() {
-  try {
-    const res = await fetch(DATA_URL + '?t=' + Date.now());
-    if (!res.ok) throw new Error('state.json 없음');
-    const d = await res.json();
-
-    const updatedAt = d.updated_at || '';
-    document.getElementById('updated-at').textContent = '업데이트: ' + updatedAt;
-    const dot = document.getElementById('status-dot');
-    if (updatedAt !== prevUpdatedAt) {
-      dot.className = 'live';
-      prevUpdatedAt = updatedAt;
-    }
-
-    renderKPI(d);
-    renderAnalysis(d.analyses || []);
-    renderPositions(d.positions || []);
-    renderRisk(d.risk || {});
-    renderSentiment(d.analyses || []);
-    if (updatedAt !== prevUpdatedAt) addLog('INFO', `데이터 갱신 (${updatedAt})`);
-
-  } catch (e) {
-    document.getElementById('status-dot').className = '';
-    document.getElementById('updated-at').textContent = '연결 끊김';
-    addLog('WARN', '데이터 파일 없음 — 시스템 실행 후 data/state.json 생성됩니다');
-  }
-}
-
-function renderKPI(d) {
-  const bal = d.balance || {};
-  const risk = d.risk || {};
-  const cash = bal.cash || 0;
-  const totalEval = bal.total_eval || 0;
-  const dailyPnl = risk.daily_pnl || 0;
-  const tradeCount = risk.trade_count || 0;
-
-  setText('cash', fmt(cash));
-  setText('total-eval', fmt(totalEval));
-
-  const pnlEl = document.getElementById('daily-pnl');
-  pnlEl.textContent = fmtPnl(dailyPnl);
-  pnlEl.className = 'kpi-value ' + (dailyPnl > 0 ? 'up' : dailyPnl < 0 ? 'down' : 'neutral');
-
-  setText('trade-count', `매매 ${tradeCount}회`);
-  setText('positions-count', (d.positions || []).length + '개');
-}
-
-function renderAnalysis(analyses) {
-  setText('analysis-count', analyses.length + '종목');
-  const tbody = document.getElementById('analysis-body');
-  if (!analyses.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">분석 데이터 없음</td></tr>';
-    return;
-  }
-  tbody.innerHTML = analyses.map(a => {
-    const sigClass = a.signal === 'BUY' ? 'signal-buy' : a.signal === 'SELL' ? 'signal-sell' : 'signal-hold';
-    const sigLabel = a.signal === 'BUY' ? '▲ 매수' : a.signal === 'SELL' ? '▼ 매도' : '— 홀드';
-    const conf = (a.confidence || 0) * 100;
-    const confColor = conf >= 75 ? 'var(--green)' : conf >= 60 ? 'var(--yellow)' : 'var(--muted)';
-    const riskColor = a.risk_level === 'HIGH' ? 'var(--red)' : a.risk_level === 'MEDIUM' ? 'var(--yellow)' : 'var(--green)';
-    const price = a.current_price || 0;
-    const target = a.target_price || 0;
-    return `
-      <tr title="${escHtml(a.reason || '')}">
-        <td><b>${escHtml(a.name || a.code)}</b><br><span style="color:var(--muted);font-size:11px">${a.code}</span></td>
-        <td>${price.toLocaleString('ko-KR')}원</td>
-        <td class="${sigClass}">${sigLabel}</td>
-        <td>
-          <div class="conf-bar">
-            <div class="conf-track">
-              <div class="conf-fill" style="width:${conf}%;background:${confColor}"></div>
-            </div>
-            <span style="font-size:11px;min-width:32px;text-align:right">${conf.toFixed(0)}%</span>
-          </div>
-        </td>
-        <td style="color:var(--blue)">${target ? target.toLocaleString('ko-KR') + '원' : '—'}</td>
-        <td style="color:${riskColor}">${a.risk_level || '—'}</td>
-      </tr>`;
-  }).join('');
-}
-
-function renderPositions(positions) {
-  const badge = document.getElementById('pos-badge');
-  badge.textContent = positions.length + '종목';
-  badge.className = positions.length > 0 ? 'badge badge-green' : 'badge badge-blue';
-
-  document.getElementById('positions-count').textContent = positions.length + '개';
-
-  const tbody = document.getElementById('positions-body');
-  if (!positions.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">보유 종목 없음</td></tr>';
-    return;
-  }
-  tbody.innerHTML = positions.map(p => {
-    const plColor = p.profit_loss >= 0 ? 'var(--green)' : 'var(--red)';
-    return `
-      <tr>
-        <td><b>${escHtml(p.name || p.code)}</b></td>
-        <td>${p.quantity.toLocaleString()}</td>
-        <td>${p.avg_price.toLocaleString('ko-KR')}원</td>
-        <td>${p.current_price.toLocaleString('ko-KR')}원</td>
-        <td style="color:${plColor}">${fmtPnl(p.profit_loss)}</td>
-        <td style="color:${plColor}">${pct(p.profit_rate)}</td>
-      </tr>`;
-  }).join('');
-}
-
-function renderRisk(risk) {
-  const pnl = risk.daily_pnl || 0;
-  const limit = risk.loss_limit || 1;
-  const remaining = risk.remaining_budget !== undefined ? risk.remaining_budget : limit;
-  const isHalted = risk.is_halted || false;
-
-  const lossPct = Math.min(100, Math.max(0, (-pnl / limit) * 100));
-
-  document.getElementById('loss-gauge').style.width = lossPct + '%';
-  setText('loss-pct-label', lossPct.toFixed(1) + '%');
-
-  const g = document.getElementById('g-daily-pnl');
-  g.textContent = fmtPnl(pnl);
-  g.style.color = pnl >= 0 ? 'var(--green)' : 'var(--red)';
-
-  setText('g-remaining', fmt(Math.max(0, remaining)));
-  setText('g-limit', fmt(limit));
-  setText('g-trades', (risk.trade_count || 0) + '회');
-
-  const haltBanner = document.getElementById('halt-banner');
-  const haltBadge  = document.getElementById('halt-badge');
-  if (isHalted) {
-    haltBanner.style.display = 'block';
-    haltBadge.textContent = '매매 중단';
-    haltBadge.className = 'badge badge-red';
-    addLog('WARN', '일일 손실 한도 초과 → 매매 중단');
-  } else {
-    haltBanner.style.display = 'none';
-    haltBadge.textContent = '정상';
-    haltBadge.className = 'badge badge-green';
-  }
-}
-
-function renderSentiment(analyses) {
-  const buy  = analyses.filter(a => a.signal === 'BUY').length;
-  const sell = analyses.filter(a => a.signal === 'SELL').length;
-  const hold = analyses.filter(a => a.signal === 'HOLD').length;
-  const total = analyses.length || 1;
-
-  document.getElementById('seg-buy').style.flex  = buy;
-  document.getElementById('seg-hold').style.flex = Math.max(hold, 0.01);
-  document.getElementById('seg-sell').style.flex = sell;
-
-  document.getElementById('seg-buy').textContent  = buy  ? `매수 ${buy}` : '';
-  document.getElementById('seg-hold').textContent = hold ? `홀드 ${hold}` : '';
-  document.getElementById('seg-sell').textContent = sell ? `매도 ${sell}` : '';
-
-  setText('cnt-buy', buy);
-  setText('cnt-hold', hold);
-  setText('cnt-sell', sell);
-
-  const ratio = buy / total;
-  let label, desc, color;
-  if (ratio >= 0.6)      { label = '🟢 강세 (BULLISH)'; desc = `${buy}개 종목이 매수 신호`; color = 'var(--green)'; }
-  else if (ratio <= 0.3) { label = '🔴 약세 (BEARISH)'; desc = `${sell}개 종목이 매도 신호`; color = 'var(--red)'; }
-  else                   { label = '⚪ 중립 (NEUTRAL)'; desc = '뚜렷한 방향성 없음'; color = 'var(--text)'; }
-
-  const sentEl = document.getElementById('sentiment-label');
-  sentEl.textContent = label;
-  sentEl.style.color = color;
-  setText('sentiment-desc', desc);
-  setText('market-sentiment', label.split(' ')[1] || '—');
-}
-
-// ─── 로그 ───
-function addLog(type, msg) {
-  const now = new Date();
-  const time = now.toTimeString().slice(0, 8);
-  logs.unshift({ time, type, msg });
-  if (logs.length > 100) logs.pop();
-  renderLogs();
-}
-
-function renderLogs() {
-  const el = document.getElementById('log-list');
-  if (!logs.length) {
-    el.innerHTML = '<div class="empty">로그 없음</div>';
-    return;
-  }
-  el.innerHTML = logs.map(l =>
-    `<div class="log-item">
-      <span class="log-time">${l.time}</span>
-      <span class="log-tag ${l.type}">${l.type}</span>
-      <span class="log-msg">${escHtml(l.msg)}</span>
-    </div>`
-  ).join('');
-}
-
-function clearLogs() { logs = []; renderLogs(); }
-
-// ─── 헬퍼 ───
-function setText(id, val) {
-  const el = document.getElementById(id);
-  if (el) el.textContent = val;
-}
-function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-// ─── 폴링 시작 ───
-fetchAndRender();
-setInterval(fetchAndRender, REFRESH_MS);
-addLog('INFO', '대시보드 시작 — 5초마다 자동 갱신');
-</script>
-</body>
-</html>
+<!-- Footer -->
+<footer class="bg-[#fefcf4] dark:bg-stone-950 w-full py-12 border-t-0 flex flex-col items-center gap-6 px-4">
+<div class="flex gap-8">
+<a class="font-['Be_Vietnam_Pro'] text-sm italic text-[#805b5e] hover:text-[#00716c] underline underline-offset-4 transition-opacity duration-500" href="#">Our Story</a>
+<a class="font-['Be_Vietnam_Pro'] text-sm italic text-[#805b5e] hover:text-[#00716c] underline underline-offset-4 transition-opacity duration-500" href="#">Privacy</a>
+<a class="font-['Be_Vietnam_Pro'] text-sm italic text-[#805b5e] hover:text-[#00716c] underline underline-offset-4 transition-opacity duration-500" href="#">Support</a>
+</div>
+<div class="text-center text-[#805b5e] dark:text-stone-500 font-['Be_Vietnam_Pro'] text-sm italic">
+            © 2024 The Living Storybook. Crafted with love and AI magic.
+        </div>
+</footer>
+</body></html>
