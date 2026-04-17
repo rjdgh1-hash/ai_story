@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 자동매매 대시보드</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #21262d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --green: #3fb950;
+      --red: #f85149;
+      --yellow: #d29922;
+      --blue: #58a6ff;
+      --purple: #bc8cff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', -apple-system, sans-serif;
+      font-size: 14px;
+      min-height: 100vh;
+    }
+
+    /* ── 헤더 ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.3px; }
+    header h1 span { color: var(--blue); }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    #status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 0 0 var(--muted);
+      transition: background 0.3s;
+    }
+    #status-dot.live {
+      background: var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(63,185,80,0.6); }
+      70%  { box-shadow: 0 0 0 8px rgba(63,185,80,0); }
+      100% { box-shadow: 0 0 0 0 rgba(63,185,80,0); }
+    }
+    #updated-at { color: var(--muted); font-size: 12px; }
+
+    /* ── 레이아웃 ── */
+    main { padding: 20px 24px; display: grid; gap: 16px; }
+
+    /* ── KPI 카드 행 ── */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .kpi-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+    .kpi-value { font-size: 22px; font-weight: 700; }
+    .kpi-value.up   { color: var(--green); }
+    .kpi-value.down { color: var(--red); }
+    .kpi-value.neutral { color: var(--text); }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    /* ── 2열 그리드 ── */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* ── 패널 ── */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .panel-title { font-weight: 600; font-size: 13px; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-weight: 600;
+    }
+    .badge-green  { background: rgba(63,185,80,0.15);  color: var(--green); }
+    .badge-red    { background: rgba(248,81,73,0.15);  color: var(--red); }
+    .badge-yellow { background: rgba(210,153,34,0.15); color: var(--yellow); }
+    .badge-blue   { background: rgba(88,166,255,0.15); color: var(--blue); }
+
+    /* ── AI 분석 테이블 ── */
+    .analysis-table { width: 100%; border-collapse: collapse; }
+    .analysis-table th, .analysis-table td {
+      padding: 10px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .analysis-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 500; }
+    .analysis-table tr:last-child td { border-bottom: none; }
+    .analysis-table tr:hover td { background: rgba(255,255,255,0.03); }
+    .signal-buy  { color: var(--green); font-weight: 700; }
+    .signal-sell { color: var(--red);   font-weight: 700; }
+    .signal-hold { color: var(--muted); font-weight: 600; }
+
+    /* 신뢰도 바 */
+    .conf-bar {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .conf-track {
+      flex: 1; height: 4px; background: var(--border); border-radius: 2px; min-width: 60px;
+    }
+    .conf-fill { height: 100%; border-radius: 2px; }
+
+    /* ── 포지션 테이블 ── */
+    .pos-table { width: 100%; border-collapse: collapse; }
+    .pos-table th, .pos-table td {
+      padding: 10px 16px;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+    }
+    .pos-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 500; text-align: left; }
+    .pos-table td:first-child { text-align: left; }
+    .pos-table tr:last-child td { border-bottom: none; }
+    .pos-table tr:hover td { background: rgba(255,255,255,0.03); }
+
+    /* ── 리스크 게이지 ── */
+    .risk-gauge-wrap { padding: 20px; }
+    .gauge-label { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+    .gauge-track { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; margin-bottom: 16px; }
+    .gauge-fill {
+      height: 100%;
+      border-radius: 5px;
+      transition: width 0.6s ease;
+      background: linear-gradient(90deg, var(--green), var(--yellow), var(--red));
+    }
+    .gauge-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .gauge-stat { background: var(--bg); border-radius: 6px; padding: 10px 14px; }
+    .gauge-stat-label { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+    .gauge-stat-value { font-weight: 600; font-size: 15px; }
+
+    /* ── 시장 심리 ── */
+    .sentiment-wrap { padding: 16px; }
+    .sentiment-meter {
+      display: flex; height: 24px; border-radius: 4px; overflow: hidden; margin-bottom: 12px;
+    }
+    .seg-buy  { background: var(--green); transition: flex 0.5s; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #0d1117; }
+    .seg-hold { background: var(--muted); transition: flex 0.5s; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+    .seg-sell { background: var(--red);   transition: flex 0.5s; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: #0d1117; }
+    .sentiment-legend { display: flex; gap: 16px; font-size: 12px; }
+    .leg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+    /* ── 로그 패널 ── */
+    .log-panel { grid-column: 1 / -1; }
+    #log-list { max-height: 220px; overflow-y: auto; padding: 4px 0; }
+    .log-item {
+      padding: 6px 16px;
+      font-size: 12px;
+      font-family: 'Consolas', monospace;
+      border-bottom: 1px solid rgba(33,38,45,0.6);
+      display: flex; gap: 12px;
+    }
+    .log-item:last-child { border-bottom: none; }
+    .log-time { color: var(--muted); min-width: 60px; }
+    .log-tag { min-width: 48px; font-weight: 700; }
+    .log-tag.BUY  { color: var(--green); }
+    .log-tag.SELL { color: var(--red); }
+    .log-tag.HOLD { color: var(--muted); }
+    .log-tag.INFO { color: var(--blue); }
+    .log-tag.WARN { color: var(--yellow); }
+    .log-tag.ERR  { color: var(--red); }
+    .log-msg { flex: 1; color: var(--text); }
+
+    /* ── 비어있음 플레이스홀더 ── */
+    .empty { padding: 32px; text-align: center; color: var(--muted); font-size: 13px; }
+
+    /* ── 할트 배너 ── */
+    #halt-banner {
+      display: none;
+      background: rgba(248,81,73,0.15);
+      border: 1px solid var(--red);
+      color: var(--red);
+      padding: 10px 24px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="halt-banner">🛑 일일 손실 한도 초과 — 매매 자동 중단됨</div>
+
+<header>
+  <h1>🤖 <span>AI</span> 자동매매 대시보드</h1>
+  <div class="header-right">
+    <span id="updated-at">데이터 없음</span>
+    <div id="status-dot" title="실시간 연결 상태"></div>
+  </div>
+</header>
+
+<!-- KPI 행 -->
+<main>
+  <div class="kpi-row">
+    <div class="kpi">
+      <div class="kpi-label">예수금 (주문가능)</div>
+      <div class="kpi-value neutral" id="cash">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">총 평가금</div>
+      <div class="kpi-value neutral" id="total-eval">—</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">당일 손익</div>
+      <div class="kpi-value neutral" id="daily-pnl">—</div>
+      <div class="kpi-sub" id="trade-count">매매 0회</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">보유 종목</div>
+      <div class="kpi-value neutral" id="positions-count">—</div>
+      <div class="kpi-sub">최대 <span id="max-pos">5</span>개</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">시장 심리</div>
+      <div class="kpi-value neutral" id="market-sentiment">—</div>
+    </div>
+  </div>
+
+  <!-- AI 분석 결과 + 포지션 -->
+  <div class="two-col">
+
+    <!-- AI 분석 테이블 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">AI 분석 결과</span>
+        <span id="analysis-count" class="badge badge-blue">0종목</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="analysis-table">
+          <thead>
+            <tr>
+              <th>종목</th>
+              <th>현재가</th>
+              <th>신호</th>
+              <th>신뢰도</th>
+              <th>목표가</th>
+              <th>리스크</th>
+            </tr>
+          </thead>
+          <tbody id="analysis-body">
+            <tr><td colspan="6" class="empty">데이터 로딩 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 보유 포지션 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">보유 포지션</span>
+        <span id="pos-badge" class="badge badge-blue">0종목</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="pos-table">
+          <thead>
+            <tr>
+              <th>종목</th>
+              <th>수량</th>
+              <th>평균가</th>
+              <th>현재가</th>
+              <th>손익</th>
+              <th>수익률</th>
+            </tr>
+          </thead>
+          <tbody id="positions-body">
+            <tr><td colspan="6" class="empty">보유 종목 없음</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 리스크 게이지 + 시장 심리 -->
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">리스크 게이지</span>
+        <span id="halt-badge" class="badge badge-green">정상</span>
+      </div>
+      <div class="risk-gauge-wrap">
+        <div class="gauge-label">
+          <span>손실 0%</span>
+          <span id="loss-pct-label">—</span>
+          <span>한도 100%</span>
+        </div>
+        <div class="gauge-track">
+          <div class="gauge-fill" id="loss-gauge" style="width:0%"></div>
+        </div>
+        <div class="gauge-stats">
+          <div class="gauge-stat">
+            <div class="gauge-stat-label">당일 누적 손익</div>
+            <div class="gauge-stat-value" id="g-daily-pnl">—</div>
+          </div>
+          <div class="gauge-stat">
+            <div class="gauge-stat-label">남은 손실 여유</div>
+            <div class="gauge-stat-value" id="g-remaining">—</div>
+          </div>
+          <div class="gauge-stat">
+            <div class="gauge-stat-label">일일 손실 한도</div>
+            <div class="gauge-stat-value" id="g-limit">—</div>
+          </div>
+          <div class="gauge-stat">
+            <div class="gauge-stat-label">오늘 매매 횟수</div>
+            <div class="gauge-stat-value" id="g-trades">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">시장 심리 분석</span>
+      </div>
+      <div class="sentiment-wrap">
+        <div class="sentiment-meter">
+          <div class="seg-buy"  id="seg-buy"  style="flex:0">—</div>
+          <div class="seg-hold" id="seg-hold" style="flex:1">HOLD</div>
+          <div class="seg-sell" id="seg-sell" style="flex:0">—</div>
+        </div>
+        <div class="sentiment-legend">
+          <span><span class="leg-dot" style="background:var(--green)"></span>매수 <b id="cnt-buy">0</b></span>
+          <span><span class="leg-dot" style="background:var(--muted)"></span>홀드 <b id="cnt-hold">0</b></span>
+          <span><span class="leg-dot" style="background:var(--red)"></span>매도 <b id="cnt-sell">0</b></span>
+        </div>
+        <div style="margin-top:20px; padding: 12px 16px; background: var(--bg); border-radius:6px;">
+          <div style="color:var(--muted); font-size:11px; margin-bottom:6px;">종합 판단</div>
+          <div style="font-size:18px; font-weight:700;" id="sentiment-label">대기중</div>
+          <div style="color:var(--muted); font-size:12px; margin-top:4px;" id="sentiment-desc">데이터 수집 중</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 시스템 로그 -->
+  <div class="panel log-panel">
+    <div class="panel-header">
+      <span class="panel-title">시스템 로그</span>
+      <button onclick="clearLogs()" style="background:none;border:1px solid var(--border);color:var(--muted);padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;">초기화</button>
+    </div>
+    <div id="log-list">
+      <div class="empty">매매 시스템 연결 대기중...</div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+const DATA_URL = '../data/state.json';
+const REFRESH_MS = 5000;
+let logs = [];
+let prevUpdatedAt = null;
+
+// ─── 숫자 포맷 헬퍼 ───
+const fmt = (n) => Number(n).toLocaleString('ko-KR') + '원';
+const fmtPnl = (n) => (n >= 0 ? '+' : '') + Number(n).toLocaleString('ko-KR') + '원';
+const pct = (n) => (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%';
+
+// ─── 메인 렌더링 ───
+async function fetchAndRender() {
+  try {
+    const res = await fetch(DATA_URL + '?t=' + Date.now());
+    if (!res.ok) throw new Error('state.json 없음');
+    const d = await res.json();
+
+    const updatedAt = d.updated_at || '';
+    document.getElementById('updated-at').textContent = '업데이트: ' + updatedAt;
+    const dot = document.getElementById('status-dot');
+    if (updatedAt !== prevUpdatedAt) {
+      dot.className = 'live';
+      prevUpdatedAt = updatedAt;
+    }
+
+    renderKPI(d);
+    renderAnalysis(d.analyses || []);
+    renderPositions(d.positions || []);
+    renderRisk(d.risk || {});
+    renderSentiment(d.analyses || []);
+    if (updatedAt !== prevUpdatedAt) addLog('INFO', `데이터 갱신 (${updatedAt})`);
+
+  } catch (e) {
+    document.getElementById('status-dot').className = '';
+    document.getElementById('updated-at').textContent = '연결 끊김';
+    addLog('WARN', '데이터 파일 없음 — 시스템 실행 후 data/state.json 생성됩니다');
+  }
+}
+
+function renderKPI(d) {
+  const bal = d.balance || {};
+  const risk = d.risk || {};
+  const cash = bal.cash || 0;
+  const totalEval = bal.total_eval || 0;
+  const dailyPnl = risk.daily_pnl || 0;
+  const tradeCount = risk.trade_count || 0;
+
+  setText('cash', fmt(cash));
+  setText('total-eval', fmt(totalEval));
+
+  const pnlEl = document.getElementById('daily-pnl');
+  pnlEl.textContent = fmtPnl(dailyPnl);
+  pnlEl.className = 'kpi-value ' + (dailyPnl > 0 ? 'up' : dailyPnl < 0 ? 'down' : 'neutral');
+
+  setText('trade-count', `매매 ${tradeCount}회`);
+  setText('positions-count', (d.positions || []).length + '개');
+}
+
+function renderAnalysis(analyses) {
+  setText('analysis-count', analyses.length + '종목');
+  const tbody = document.getElementById('analysis-body');
+  if (!analyses.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">분석 데이터 없음</td></tr>';
+    return;
+  }
+  tbody.innerHTML = analyses.map(a => {
+    const sigClass = a.signal === 'BUY' ? 'signal-buy' : a.signal === 'SELL' ? 'signal-sell' : 'signal-hold';
+    const sigLabel = a.signal === 'BUY' ? '▲ 매수' : a.signal === 'SELL' ? '▼ 매도' : '— 홀드';
+    const conf = (a.confidence || 0) * 100;
+    const confColor = conf >= 75 ? 'var(--green)' : conf >= 60 ? 'var(--yellow)' : 'var(--muted)';
+    const riskColor = a.risk_level === 'HIGH' ? 'var(--red)' : a.risk_level === 'MEDIUM' ? 'var(--yellow)' : 'var(--green)';
+    const price = a.current_price || 0;
+    const target = a.target_price || 0;
+    return `
+      <tr title="${escHtml(a.reason || '')}">
+        <td><b>${escHtml(a.name || a.code)}</b><br><span style="color:var(--muted);font-size:11px">${a.code}</span></td>
+        <td>${price.toLocaleString('ko-KR')}원</td>
+        <td class="${sigClass}">${sigLabel}</td>
+        <td>
+          <div class="conf-bar">
+            <div class="conf-track">
+              <div class="conf-fill" style="width:${conf}%;background:${confColor}"></div>
+            </div>
+            <span style="font-size:11px;min-width:32px;text-align:right">${conf.toFixed(0)}%</span>
+          </div>
+        </td>
+        <td style="color:var(--blue)">${target ? target.toLocaleString('ko-KR') + '원' : '—'}</td>
+        <td style="color:${riskColor}">${a.risk_level || '—'}</td>
+      </tr>`;
+  }).join('');
+}
+
+function renderPositions(positions) {
+  const badge = document.getElementById('pos-badge');
+  badge.textContent = positions.length + '종목';
+  badge.className = positions.length > 0 ? 'badge badge-green' : 'badge badge-blue';
+
+  document.getElementById('positions-count').textContent = positions.length + '개';
+
+  const tbody = document.getElementById('positions-body');
+  if (!positions.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">보유 종목 없음</td></tr>';
+    return;
+  }
+  tbody.innerHTML = positions.map(p => {
+    const plColor = p.profit_loss >= 0 ? 'var(--green)' : 'var(--red)';
+    return `
+      <tr>
+        <td><b>${escHtml(p.name || p.code)}</b></td>
+        <td>${p.quantity.toLocaleString()}</td>
+        <td>${p.avg_price.toLocaleString('ko-KR')}원</td>
+        <td>${p.current_price.toLocaleString('ko-KR')}원</td>
+        <td style="color:${plColor}">${fmtPnl(p.profit_loss)}</td>
+        <td style="color:${plColor}">${pct(p.profit_rate)}</td>
+      </tr>`;
+  }).join('');
+}
+
+function renderRisk(risk) {
+  const pnl = risk.daily_pnl || 0;
+  const limit = risk.loss_limit || 1;
+  const remaining = risk.remaining_budget !== undefined ? risk.remaining_budget : limit;
+  const isHalted = risk.is_halted || false;
+
+  const lossPct = Math.min(100, Math.max(0, (-pnl / limit) * 100));
+
+  document.getElementById('loss-gauge').style.width = lossPct + '%';
+  setText('loss-pct-label', lossPct.toFixed(1) + '%');
+
+  const g = document.getElementById('g-daily-pnl');
+  g.textContent = fmtPnl(pnl);
+  g.style.color = pnl >= 0 ? 'var(--green)' : 'var(--red)';
+
+  setText('g-remaining', fmt(Math.max(0, remaining)));
+  setText('g-limit', fmt(limit));
+  setText('g-trades', (risk.trade_count || 0) + '회');
+
+  const haltBanner = document.getElementById('halt-banner');
+  const haltBadge  = document.getElementById('halt-badge');
+  if (isHalted) {
+    haltBanner.style.display = 'block';
+    haltBadge.textContent = '매매 중단';
+    haltBadge.className = 'badge badge-red';
+    addLog('WARN', '일일 손실 한도 초과 → 매매 중단');
+  } else {
+    haltBanner.style.display = 'none';
+    haltBadge.textContent = '정상';
+    haltBadge.className = 'badge badge-green';
+  }
+}
+
+function renderSentiment(analyses) {
+  const buy  = analyses.filter(a => a.signal === 'BUY').length;
+  const sell = analyses.filter(a => a.signal === 'SELL').length;
+  const hold = analyses.filter(a => a.signal === 'HOLD').length;
+  const total = analyses.length || 1;
+
+  document.getElementById('seg-buy').style.flex  = buy;
+  document.getElementById('seg-hold').style.flex = Math.max(hold, 0.01);
+  document.getElementById('seg-sell').style.flex = sell;
+
+  document.getElementById('seg-buy').textContent  = buy  ? `매수 ${buy}` : '';
+  document.getElementById('seg-hold').textContent = hold ? `홀드 ${hold}` : '';
+  document.getElementById('seg-sell').textContent = sell ? `매도 ${sell}` : '';
+
+  setText('cnt-buy', buy);
+  setText('cnt-hold', hold);
+  setText('cnt-sell', sell);
+
+  const ratio = buy / total;
+  let label, desc, color;
+  if (ratio >= 0.6)      { label = '🟢 강세 (BULLISH)'; desc = `${buy}개 종목이 매수 신호`; color = 'var(--green)'; }
+  else if (ratio <= 0.3) { label = '🔴 약세 (BEARISH)'; desc = `${sell}개 종목이 매도 신호`; color = 'var(--red)'; }
+  else                   { label = '⚪ 중립 (NEUTRAL)'; desc = '뚜렷한 방향성 없음'; color = 'var(--text)'; }
+
+  const sentEl = document.getElementById('sentiment-label');
+  sentEl.textContent = label;
+  sentEl.style.color = color;
+  setText('sentiment-desc', desc);
+  setText('market-sentiment', label.split(' ')[1] || '—');
+}
+
+// ─── 로그 ───
+function addLog(type, msg) {
+  const now = new Date();
+  const time = now.toTimeString().slice(0, 8);
+  logs.unshift({ time, type, msg });
+  if (logs.length > 100) logs.pop();
+  renderLogs();
+}
+
+function renderLogs() {
+  const el = document.getElementById('log-list');
+  if (!logs.length) {
+    el.innerHTML = '<div class="empty">로그 없음</div>';
+    return;
+  }
+  el.innerHTML = logs.map(l =>
+    `<div class="log-item">
+      <span class="log-time">${l.time}</span>
+      <span class="log-tag ${l.type}">${l.type}</span>
+      <span class="log-msg">${escHtml(l.msg)}</span>
+    </div>`
+  ).join('');
+}
+
+function clearLogs() { logs = []; renderLogs(); }
+
+// ─── 헬퍼 ───
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── 폴링 시작 ───
+fetchAndRender();
+setInterval(fetchAndRender, REFRESH_MS);
+addLog('INFO', '대시보드 시작 — 5초마다 자동 갱신');
+</script>
+</body>
+</html>
